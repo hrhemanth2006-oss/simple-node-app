@@ -1,0 +1,14 @@
+{
+  "name": "simple-node-app",
+  "version": "1.0.0",
+  "description": "A simple Node.js project",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "node -e \"import('node:fs').then(fs => { fs.mkdirSync('dist', { recursive: true }); fs.copyFileSync('src/index.js', 'dist/index.js'); fs.copyFileSync('src/server.js', 'dist/server.js'); })\"",
+    "start": "node dist/index.js",
+    "test": "node --test"
+  },
+  "author": "",
+  "license": "MIT"
+}
