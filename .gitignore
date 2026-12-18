@@ -3,3 +3,4 @@ dist/
 memory/
 .env
 .env.*
+release-key.jks
