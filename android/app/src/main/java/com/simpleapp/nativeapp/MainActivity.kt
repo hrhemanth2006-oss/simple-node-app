@@ -37,7 +37,7 @@ class MainActivity : Activity() {
             textSize = 22f
             setTextColor(Color.rgb(34, 211, 238))
             gravity = Gravity.CENTER
-            setPadding(0, 32, 0, 32)
+            setPadding(0, 24, 0, 24)
         }
 
         val status = TextView(this).apply {
@@ -45,52 +45,53 @@ class MainActivity : Activity() {
             textSize = 16f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 20)
+            setPadding(0, 16, 0, 16)
         }
 
-        val healthButton = Button(this)
-        healthButton.text = "Check Backend Health"
+        val responseView = TextView(this).apply {
+            text = "Backend Response: Not loaded"
+            textSize = 16f
+            setTextColor(Color.rgb(34, 211, 238))
+            gravity = Gravity.CENTER
+            setPadding(0, 16, 0, 16)
+        }
+
+        val healthButton = Button(this).apply {
+            text = "Check Backend Health"
+        }
+
+        val fetchButton = Button(this).apply {
+            text = "Fetch Backend Message"
+        }
 
         healthButton.setOnClickListener {
             healthButton.isEnabled = false
             status.text = "Backend: Checking..."
 
             executor.execute {
-                var connection: HttpURLConnection? = null
-
-                val result = try {
-                    connection = URL(
-                        "http://127.0.0.1:3100/health"
-                    ).openConnection() as HttpURLConnection
-
-                    connection.requestMethod = "GET"
-                    connection.connectTimeout = 5000
-                    connection.readTimeout = 5000
-
-                    val responseCode = connection.responseCode
-
-                    if (responseCode == 200) {
-                        val response = connection.inputStream
-                            .bufferedReader()
-                            .use { it.readText() }
-
-                        if (response.contains("\"status\":\"ok\"")) {
-                            "Backend: CONNECTED"
-                        } else {
-                            "Backend: Unexpected response"
-                        }
-                    } else {
-                        "Backend: HTTP $responseCode"
-                    }
-                } catch (e: Exception) {
-                    "Backend: DISCONNECTED"
-                } finally {
-                    connection?.disconnect()
-                }
+                val result = requestBackend("/health")
 
                 runOnUiThread {
-                    status.text = result
+                    status.text = if (result == "{\"status\":\"ok\"}") {
+                        "Backend: CONNECTED"
+                    } else {
+                        "Backend: $result"
+                    }
                     healthButton.isEnabled = true
+                }
+            }
+        }
+
+        fetchButton.setOnClickListener {
+            fetchButton.isEnabled = false
+            responseView.text = "Backend Response: Loading..."
+
+            executor.execute {
+                val result = requestBackend("/")
+
+                runOnUiThread {
+                    responseView.text = "Backend Response: $result"
+                    fetchButton.isEnabled = true
                 }
             }
         }
@@ -99,8 +100,39 @@ class MainActivity : Activity() {
         layout.addView(message)
         layout.addView(healthButton)
         layout.addView(status)
+        layout.addView(fetchButton)
+        layout.addView(responseView)
 
         setContentView(layout)
+    }
+
+    private fun requestBackend(path: String): String {
+        var connection: HttpURLConnection? = null
+
+        return try {
+            connection = URL(
+                "http://127.0.0.1:3100$path"
+            ).openConnection() as HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+
+            val code = connection.responseCode
+
+            if (code == 200) {
+                connection.inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+                    .trim()
+            } else {
+                "HTTP Error $code"
+            }
+        } catch (e: Exception) {
+            "DISCONNECTED: ${e.message ?: "Connection failed"}"
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     override fun onDestroy() {
