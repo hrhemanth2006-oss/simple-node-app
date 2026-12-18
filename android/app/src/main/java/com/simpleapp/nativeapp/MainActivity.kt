@@ -2,6 +2,8 @@ package com.simpleapp.nativeapp
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.Button
@@ -14,11 +16,20 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var status: TextView
     private lateinit var responseView: TextView
     private lateinit var healthButton: Button
     private lateinit var fetchButton: Button
+
+    private var checking = false
+
+    private val retryRunnable = object : Runnable {
+        override fun run() {
+            checkBackendHealth()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +81,7 @@ class MainActivity : Activity() {
         }
 
         healthButton.setOnClickListener {
+            handler.removeCallbacks(retryRunnable)
             checkBackendHealth()
         }
 
@@ -86,24 +98,32 @@ class MainActivity : Activity() {
 
         setContentView(layout)
 
-        // Automatically check backend when the app opens.
         checkBackendHealth()
     }
 
     private fun checkBackendHealth() {
+        if (checking || isFinishing || isDestroyed) return
+
+        checking = true
         healthButton.isEnabled = false
         status.text = "Backend: Checking..."
 
         executor.execute {
             val result = requestBackend("/health")
+            val connected = result == "{\"status\":\"ok\"}"
 
             runOnUiThread {
-                status.text = if (result == "{\"status\":\"ok\"}") {
-                    "Backend: CONNECTED"
-                } else {
-                    "Backend: $result"
-                }
+                checking = false
                 healthButton.isEnabled = true
+
+                if (connected) {
+                    status.text = "Backend: CONNECTED"
+                    handler.removeCallbacks(retryRunnable)
+                } else {
+                    status.text = "Backend: $result"
+                    handler.removeCallbacks(retryRunnable)
+                    handler.postDelayed(retryRunnable, 5000)
+                }
             }
         }
     }
@@ -152,6 +172,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(retryRunnable)
         executor.shutdownNow()
         super.onDestroy()
     }
