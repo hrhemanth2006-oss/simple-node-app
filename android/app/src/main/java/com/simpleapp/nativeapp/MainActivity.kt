@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.content.Intent
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.Button
@@ -22,6 +23,8 @@ class MainActivity : Activity() {
     private lateinit var responseView: TextView
     private lateinit var healthButton: Button
     private lateinit var fetchButton: Button
+    private lateinit var startButton: Button
+    private lateinit var stopButton: Button
 
     private var checking = false
 
@@ -72,25 +75,39 @@ class MainActivity : Activity() {
             setPadding(0, 16, 0, 16)
         }
 
+        startButton = Button(this).apply {
+            text = "Start Backend"
+            setOnClickListener {
+                runTermuxCommand("start-backend.sh")
+            }
+        }
+
+        stopButton = Button(this).apply {
+            text = "Stop Backend"
+            setOnClickListener {
+                runTermuxCommand("stop-backend.sh")
+            }
+        }
+
         healthButton = Button(this).apply {
             text = "Check Backend Health"
+            setOnClickListener {
+                handler.removeCallbacks(retryRunnable)
+                checkBackendHealth()
+            }
         }
 
         fetchButton = Button(this).apply {
             text = "Fetch Backend Message"
-        }
-
-        healthButton.setOnClickListener {
-            handler.removeCallbacks(retryRunnable)
-            checkBackendHealth()
-        }
-
-        fetchButton.setOnClickListener {
-            fetchBackendMessage()
+            setOnClickListener {
+                fetchBackendMessage()
+            }
         }
 
         layout.addView(title)
         layout.addView(message)
+        layout.addView(startButton)
+        layout.addView(stopButton)
         layout.addView(healthButton)
         layout.addView(status)
         layout.addView(fetchButton)
@@ -99,6 +116,75 @@ class MainActivity : Activity() {
         setContentView(layout)
 
         checkBackendHealth()
+    }
+
+    private fun runTermuxCommand(scriptName: String) {
+        val allowedScripts = setOf(
+            "start-backend.sh",
+            "stop-backend.sh"
+        )
+
+        if (scriptName !in allowedScripts) {
+            status.text = "Backend: Command not allowed"
+            return
+        }
+
+        startButton.isEnabled = false
+        stopButton.isEnabled = false
+
+        status.text = if (scriptName == "start-backend.sh") {
+            "Backend: Starting..."
+        } else {
+            "Backend: Stopping..."
+        }
+
+        try {
+            val scriptPath =
+                "/data/data/com.termux/files/home/simple-node-app/$scriptName"
+
+            val intent = Intent().apply {
+                setClassName(
+                    "com.termux",
+                    "com.termux.app.RunCommandService"
+                )
+
+                action = "com.termux.RUN_COMMAND"
+
+                putExtra(
+                    "com.termux.RUN_COMMAND_PATH",
+                    "/data/data/com.termux/files/usr/bin/bash"
+                )
+
+                putExtra(
+                    "com.termux.RUN_COMMAND_ARGUMENTS",
+                    arrayOf(scriptPath)
+                )
+
+                putExtra(
+                    "com.termux.RUN_COMMAND_WORKDIR",
+                    "/data/data/com.termux/files/home/simple-node-app"
+                )
+
+                putExtra(
+                    "com.termux.RUN_COMMAND_BACKGROUND",
+                    true
+                )
+            }
+
+            startService(intent)
+
+            handler.postDelayed({
+                startButton.isEnabled = true
+                stopButton.isEnabled = true
+                checkBackendHealth()
+            }, 1500)
+
+        } catch (e: Exception) {
+            startButton.isEnabled = true
+            stopButton.isEnabled = true
+            status.text =
+                "Termux Error: ${e.message ?: "Command failed"}"
+        }
     }
 
     private fun checkBackendHealth() {

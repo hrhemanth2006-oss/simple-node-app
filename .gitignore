@@ -4,3 +4,6 @@ memory/
 .env
 .env.*
 release-key.jks
+
+# Runtime logs
+*.log
