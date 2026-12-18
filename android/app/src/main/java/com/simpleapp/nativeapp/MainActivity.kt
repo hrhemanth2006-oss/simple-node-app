@@ -15,6 +15,11 @@ class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
 
+    private lateinit var status: TextView
+    private lateinit var responseView: TextView
+    private lateinit var healthButton: Button
+    private lateinit var fetchButton: Button
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -40,15 +45,15 @@ class MainActivity : Activity() {
             setPadding(0, 24, 0, 24)
         }
 
-        val status = TextView(this).apply {
-            text = "Backend: Not checked"
+        status = TextView(this).apply {
+            text = "Backend: Connecting..."
             textSize = 16f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 16)
         }
 
-        val responseView = TextView(this).apply {
+        responseView = TextView(this).apply {
             text = "Backend Response: Not loaded"
             textSize = 16f
             setTextColor(Color.rgb(34, 211, 238))
@@ -56,44 +61,20 @@ class MainActivity : Activity() {
             setPadding(0, 16, 0, 16)
         }
 
-        val healthButton = Button(this).apply {
+        healthButton = Button(this).apply {
             text = "Check Backend Health"
         }
 
-        val fetchButton = Button(this).apply {
+        fetchButton = Button(this).apply {
             text = "Fetch Backend Message"
         }
 
         healthButton.setOnClickListener {
-            healthButton.isEnabled = false
-            status.text = "Backend: Checking..."
-
-            executor.execute {
-                val result = requestBackend("/health")
-
-                runOnUiThread {
-                    status.text = if (result == "{\"status\":\"ok\"}") {
-                        "Backend: CONNECTED"
-                    } else {
-                        "Backend: $result"
-                    }
-                    healthButton.isEnabled = true
-                }
-            }
+            checkBackendHealth()
         }
 
         fetchButton.setOnClickListener {
-            fetchButton.isEnabled = false
-            responseView.text = "Backend Response: Loading..."
-
-            executor.execute {
-                val result = requestBackend("/")
-
-                runOnUiThread {
-                    responseView.text = "Backend Response: $result"
-                    fetchButton.isEnabled = true
-                }
-            }
+            fetchBackendMessage()
         }
 
         layout.addView(title)
@@ -104,6 +85,41 @@ class MainActivity : Activity() {
         layout.addView(responseView)
 
         setContentView(layout)
+
+        // Automatically check backend when the app opens.
+        checkBackendHealth()
+    }
+
+    private fun checkBackendHealth() {
+        healthButton.isEnabled = false
+        status.text = "Backend: Checking..."
+
+        executor.execute {
+            val result = requestBackend("/health")
+
+            runOnUiThread {
+                status.text = if (result == "{\"status\":\"ok\"}") {
+                    "Backend: CONNECTED"
+                } else {
+                    "Backend: $result"
+                }
+                healthButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun fetchBackendMessage() {
+        fetchButton.isEnabled = false
+        responseView.text = "Backend Response: Loading..."
+
+        executor.execute {
+            val result = requestBackend("/")
+
+            runOnUiThread {
+                responseView.text = "Backend Response: $result"
+                fetchButton.isEnabled = true
+            }
+        }
     }
 
     private fun requestBackend(path: String): String {
