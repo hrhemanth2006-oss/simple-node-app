@@ -115,10 +115,11 @@ class MainActivity : Activity() {
 
         setContentView(layout)
 
-        if (android.os.Build.VERSION.SDK_INT >= 23 &&
-            checkSelfPermission("com.termux.permission.RUN_COMMAND") !=
+        if (checkSelfPermission("com.termux.permission.RUN_COMMAND") ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
+            runTermuxCommand("start-backend.sh")
+        } else {
             requestPermissions(
                 arrayOf("com.termux.permission.RUN_COMMAND"),
                 1001
@@ -126,6 +127,24 @@ class MainActivity : Activity() {
         }
 
         checkBackendHealth()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == 1001) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                runTermuxCommand("start-backend.sh")
+            } else {
+                status.text = "Termux permission denied"
+            }
+        }
     }
 
     private fun runTermuxCommand(scriptName: String) {
