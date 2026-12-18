@@ -7,9 +7,14 @@ import android.os.Looper
 import android.content.Intent
 import android.graphics.Color
 import android.view.Gravity
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -20,13 +25,16 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var status: TextView
-    private lateinit var responseView: TextView
+    private lateinit var chatView: TextView
+    private lateinit var input: EditText
+    private lateinit var sendButton: Button
     private lateinit var healthButton: Button
-    private lateinit var fetchButton: Button
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
+    private lateinit var chatScroll: ScrollView
 
     private var checking = false
+    private var sending = false
 
     private val retryRunnable = object : Runnable {
         override fun run() {
@@ -37,83 +45,122 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val layout = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
+            setPadding(20, 20, 20, 16)
             setBackgroundColor(Color.rgb(15, 23, 42))
         }
 
         val title = TextView(this).apply {
-            text = "Simple Node App"
-            textSize = 28f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
-
-        val message = TextView(this).apply {
-            text = "Hello, World!"
-            textSize = 22f
+            text = "J.A.R.V.I.S. AI"
+            textSize = 27f
             setTextColor(Color.rgb(34, 211, 238))
             gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 24)
+            setPadding(0, 12, 0, 12)
         }
 
         status = TextView(this).apply {
             text = "Backend: Connecting..."
-            textSize = 16f
+            textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 16)
+            setPadding(0, 8, 0, 12)
         }
 
-        responseView = TextView(this).apply {
-            text = "Backend Response: Not loaded"
-            textSize = 16f
-            setTextColor(Color.rgb(34, 211, 238))
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 16)
         }
 
         startButton = Button(this).apply {
-            text = "Start Backend"
+            text = "Start"
             setOnClickListener {
                 runTermuxCommand("start-backend.sh")
             }
         }
 
         stopButton = Button(this).apply {
-            text = "Stop Backend"
+            text = "Stop"
             setOnClickListener {
                 runTermuxCommand("stop-backend.sh")
             }
         }
 
         healthButton = Button(this).apply {
-            text = "Check Backend Health"
+            text = "Check"
             setOnClickListener {
                 handler.removeCallbacks(retryRunnable)
                 checkBackendHealth()
             }
         }
 
-        fetchButton = Button(this).apply {
-            text = "Fetch Backend Message"
+        controls.addView(startButton)
+        controls.addView(stopButton)
+        controls.addView(healthButton)
+
+        val chatTitle = TextView(this).apply {
+            text = "GEMINI CONVERSATION"
+            textSize = 15f
+            setTextColor(Color.rgb(34, 211, 238))
+            setPadding(4, 18, 4, 12)
+        }
+
+        chatView = TextView(this).apply {
+            text = "JARVIS: Hello! I am ready. Ask me anything."
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(14, 14, 14, 14)
+            setTextIsSelectable(true)
+        }
+
+        chatScroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(30, 41, 59))
+            addView(chatView)
+        }
+
+        val chatParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+
+        input = EditText(this).apply {
+            hint = "Ask JARVIS anything..."
+            setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setSingleLine(false)
+            maxLines = 4
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setPadding(14, 12, 14, 12)
+            setBackgroundColor(Color.rgb(30, 41, 59))
+        }
+
+        sendButton = Button(this).apply {
+            text = "Send"
             setOnClickListener {
-                fetchBackendMessage()
+                sendMessage()
             }
         }
 
-        layout.addView(title)
-        layout.addView(message)
-        layout.addView(startButton)
-        layout.addView(stopButton)
-        layout.addView(healthButton)
-        layout.addView(status)
-        layout.addView(fetchButton)
-        layout.addView(responseView)
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                sendMessage()
+                true
+            } else {
+                false
+            }
+        }
 
-        setContentView(layout)
+        root.addView(title)
+        root.addView(status)
+        root.addView(controls)
+        root.addView(chatTitle)
+        root.addView(chatScroll, chatParams)
+        root.addView(input)
+        root.addView(sendButton)
+
+        setContentView(root)
 
         if (checkSelfPermission("com.termux.permission.RUN_COMMAND") ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -138,7 +185,8 @@ class MainActivity : Activity() {
 
         if (requestCode == 1001) {
             if (grantResults.isNotEmpty() &&
-                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+                grantResults[0] ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
             ) {
                 runTermuxCommand("start-backend.sh")
             } else {
@@ -154,7 +202,7 @@ class MainActivity : Activity() {
         )
 
         if (scriptName !in allowedScripts) {
-            status.text = "Backend: Command not allowed"
+            status.text = "Command not allowed"
             return
         }
 
@@ -176,24 +224,19 @@ class MainActivity : Activity() {
                     "com.termux",
                     "com.termux.app.RunCommandService"
                 )
-
                 action = "com.termux.RUN_COMMAND"
-
                 putExtra(
                     "com.termux.RUN_COMMAND_PATH",
                     "/data/data/com.termux/files/usr/bin/bash"
                 )
-
                 putExtra(
                     "com.termux.RUN_COMMAND_ARGUMENTS",
                     arrayOf(scriptPath)
                 )
-
                 putExtra(
                     "com.termux.RUN_COMMAND_WORKDIR",
                     "/data/data/com.termux/files/home/simple-node-app"
                 )
-
                 putExtra(
                     "com.termux.RUN_COMMAND_BACKGROUND",
                     true
@@ -206,13 +249,12 @@ class MainActivity : Activity() {
                 startButton.isEnabled = true
                 stopButton.isEnabled = true
                 checkBackendHealth()
-            }, 1500)
+            }, 2000)
 
         } catch (e: Exception) {
             startButton.isEnabled = true
             stopButton.isEnabled = true
-            status.text =
-                "Termux Error: ${e.message ?: "Command failed"}"
+            status.text = "Termux Error: ${e.message}"
         }
     }
 
@@ -225,13 +267,12 @@ class MainActivity : Activity() {
 
         executor.execute {
             val result = requestBackend("/health")
-            val connected = result == "{\"status\":\"ok\"}"
 
             runOnUiThread {
                 checking = false
                 healthButton.isEnabled = true
 
-                if (connected) {
+                if (result == "{\"status\":\"ok\"}") {
                     status.text = "Backend: CONNECTED"
                     handler.removeCallbacks(retryRunnable)
                 } else {
@@ -243,17 +284,109 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchBackendMessage() {
-        fetchButton.isEnabled = false
-        responseView.text = "Backend Response: Loading..."
+    private fun sendMessage() {
+        if (sending) return
+
+        val message = input.text.toString().trim()
+
+        if (message.isEmpty()) {
+            input.error = "Enter a message"
+            return
+        }
+
+        if (message.length > 8000) {
+            input.error = "Message is too long"
+            return
+        }
+
+        sending = true
+        sendButton.isEnabled = false
+        input.text.clear()
+
+        appendChat("\nYOU: $message\n")
+        appendChat("JARVIS: Thinking...\n")
+
+        val thinkingText = "JARVIS: Thinking...\n"
 
         executor.execute {
-            val result = requestBackend("/")
+            val answer = requestAi(message)
 
             runOnUiThread {
-                responseView.text = "Backend Response: $result"
-                fetchButton.isEnabled = true
+                val current = chatView.text.toString()
+                chatView.text = current.removeSuffix(thinkingText)
+
+                if (answer.startsWith("ERROR:")) {
+                    appendChat("$answer\n")
+                } else {
+                    appendChat("JARVIS: $answer\n")
+                }
+
+                sending = false
+                sendButton.isEnabled = true
+                scrollChat()
             }
+        }
+    }
+
+    private fun appendChat(text: String) {
+        chatView.append(text)
+        scrollChat()
+    }
+
+    private fun scrollChat() {
+        chatScroll.post {
+            chatScroll.fullScroll(View.FOCUS_DOWN)
+        }
+    }
+
+    private fun requestAi(message: String): String {
+        var connection: HttpURLConnection? = null
+
+        return try {
+            connection = URL(
+                "http://127.0.0.1:3100/ai"
+            ).openConnection() as HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10000
+            connection.readTimeout = 40000
+            connection.doOutput = true
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json; charset=utf-8"
+            )
+
+            val body = JSONObject()
+                .put("message", message)
+                .toString()
+
+            connection.outputStream.use {
+                it.write(body.toByteArray(Charsets.UTF_8))
+            }
+
+            val code = connection.responseCode
+            val stream = if (code in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+
+            val response = stream?.bufferedReader()
+                ?.use { it.readText() }
+                ?: "{}"
+
+            val json = JSONObject(response)
+
+            if (code in 200..299) {
+                json.optString("answer", "No answer received")
+            } else {
+                "ERROR: ${json.optString("error", "HTTP $code")}"
+            }
+
+        } catch (e: Exception) {
+            "ERROR: ${e.message ?: "AI connection failed"}"
+        } finally {
+            connection?.disconnect()
         }
     }
 

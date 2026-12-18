@@ -2,6 +2,10 @@
 
 cd "$HOME/simple-node-app" || exit 1
 
+if [ -f "$HOME/.config/simple-node-app/gemini.env" ]; then
+    source "$HOME/.config/simple-node-app/gemini.env"
+fi
+
 if curl -fsS --max-time 2 http://127.0.0.1:3100/health >/dev/null 2>&1; then
     exit 0
 fi
