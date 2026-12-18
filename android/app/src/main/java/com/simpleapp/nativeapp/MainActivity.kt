@@ -115,6 +115,16 @@ class MainActivity : Activity() {
 
         setContentView(layout)
 
+        if (android.os.Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission("com.termux.permission.RUN_COMMAND") !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf("com.termux.permission.RUN_COMMAND"),
+                1001
+            )
+        }
+
         checkBackendHealth()
     }
 
