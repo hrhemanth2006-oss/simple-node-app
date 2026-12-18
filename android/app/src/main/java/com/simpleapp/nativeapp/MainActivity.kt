@@ -48,50 +48,49 @@ class MainActivity : Activity() {
             setPadding(0, 20, 0, 20)
         }
 
-        val healthButton = Button(this).apply {
-            text = "Check Backend Health"
+        val healthButton = Button(this)
+        healthButton.text = "Check Backend Health"
 
-            setOnClickListener {
-                isEnabled = false
-                status.text = "Backend: Checking..."
+        healthButton.setOnClickListener {
+            healthButton.isEnabled = false
+            status.text = "Backend: Checking..."
 
-                executor.execute {
-                    var connection: HttpURLConnection? = null
+            executor.execute {
+                var connection: HttpURLConnection? = null
 
-                    val result = try {
-                        connection = URL(
-                            "http://127.0.0.1:3100/health"
-                        ).openConnection() as HttpURLConnection
+                val result = try {
+                    connection = URL(
+                        "http://127.0.0.1:3100/health"
+                    ).openConnection() as HttpURLConnection
 
-                        connection.requestMethod = "GET"
-                        connection.connectTimeout = 5000
-                        connection.readTimeout = 5000
+                    connection.requestMethod = "GET"
+                    connection.connectTimeout = 5000
+                    connection.readTimeout = 5000
 
-                        val responseCode = connection.responseCode
+                    val responseCode = connection.responseCode
 
-                        if (responseCode == 200) {
-                            val response = connection.inputStream
-                                .bufferedReader()
-                                .use { it.readText() }
+                    if (responseCode == 200) {
+                        val response = connection.inputStream
+                            .bufferedReader()
+                            .use { it.readText() }
 
-                            if (response.contains("\"status\":\"ok\"")) {
-                                "Backend: CONNECTED"
-                            } else {
-                                "Backend: Unexpected response"
-                            }
+                        if (response.contains("\"status\":\"ok\"")) {
+                            "Backend: CONNECTED"
                         } else {
-                            "Backend: HTTP $responseCode"
+                            "Backend: Unexpected response"
                         }
-                    } catch (e: Exception) {
-                        "Backend: DISCONNECTED"
-                    } finally {
-                        connection?.disconnect()
+                    } else {
+                        "Backend: HTTP $responseCode"
                     }
+                } catch (e: Exception) {
+                    "Backend: DISCONNECTED"
+                } finally {
+                    connection?.disconnect()
+                }
 
-                    runOnUiThread {
-                        status.text = result
-                        healthButton.isEnabled = true
-                    }
+                runOnUiThread {
+                    status.text = result
+                    healthButton.isEnabled = true
                 }
             }
         }
