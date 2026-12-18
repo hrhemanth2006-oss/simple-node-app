@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const MAX_BODY_SIZE = 16 * 1024;
 
 function sendJson(res, status, data) {
